@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}{{ 'Criar conta' if modo=='registar' else 'Entrar' }} - Turno Vivo{% endblock %}
+{% block body %}<div class="card" style="max-width:420px;margin:0 auto"><h1>{{ 'Criar conta de gestor' if modo=='registar' else 'Entrar' }}</h1>
+<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}">
+{% if modo=='registar' %}<label>Nome do negócio</label><input name="biz" required><label>O teu nome</label><input name="name" required>{% endif %}
+<label>Email</label><input name="email" type="email" required><label>Palavra-passe</label><input name="pw" type="password" minlength="8" required>
+<p><button>{{ 'Criar conta' if modo=='registar' else 'Entrar' }}</button></p></form>
+<p class="m">{% if modo=='registar' %}Já tens conta? <a href="{{ url_for('entrar') }}">Entrar</a>{% else %}Sem conta? <a href="{{ url_for('registar') }}">Criar conta</a>{% endif %}</p></div>{% endblock %}

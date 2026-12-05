@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: turnovivo
+    runtime: python
+    healthCheckPath: /saude
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: SECRET_KEY
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TZ_HORAS
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: turnovivo-db
+          property: connectionString
+databases:
+  - name: turnovivo-db
+    plan: free

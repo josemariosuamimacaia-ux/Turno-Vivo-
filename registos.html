@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Registos - Turno Vivo{% endblock %}
+{% block body %}<h1>Registos (últimos 7 dias)</h1><div class="card sc"><table><tr><th>Quando</th><th>Quem</th><th>Tipo</th><th>Nota</th><th></th></tr>
+{% for p in lista %}<tr><td>{{ p.quando|dh }}</td><td>{{ p.name }}</td><td>{{ NOMES[p.tipo] }}</td>
+<td class="m">{{ p.origem }}{% if p.atraso is not none and p.atraso > tol %} · <b style="color:#b42318">{{ p.atraso }} min de atraso</b>{% endif %}</td>
+<td><form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="apagar"><input type="hidden" name="id" value="{{ p.id }}"><button class="sm pe">×</button></form></td></tr>{% else %}<tr><td colspan="5">Sem registos.</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>Registo manual (esqueceu-se de marcar)</h2><form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="novo"><div class="row">
+<div><label>Funcionário</label><select name="user_id" required>{% for u in func %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+<div><label>Tipo</label><select name="tipo">{% for k,v in NOMES.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+<div><label>Dia</label><input type="date" name="dia" value="{{ hoje }}" required></div><div><label>Hora</label><input type="time" name="hora" required></div></div><p><button>Adicionar</button></p></form></div>{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}Marcar ponto - Turno Vivo{% endblock %}
+{% block body %}<div class="card" style="max-width:420px;margin:0 auto">
+{% if u %}<h1>Olá, {{ u.name }}</h1>{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+<p>Estado: <span class="tag {{ est }}">{{ EST[est] }}</span></p>
+{% if hoje %}<p class="m">Turno de hoje: {% for s in hoje %}{{ s.inicio }}–{{ s.fim }} {% endfor %}</p>{% endif %}
+{% for a in acoes %}<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="pin" value="{{ pin }}"><input type="hidden" name="acao" value="{{ a }}"><button class="big {{ 'sec' if a!='in' and a!='pausa_fim' else '' }}">{{ BOTOES[a] }}</button></form>{% endfor %}
+<p><a href="{{ url_for('ponto') }}">Terminar sessão</a></p>
+{% else %}<h1>Marcar ponto</h1><form method="post"><input type="hidden" name="_t" value="{{ csrf() }}">
+<label>Código do negócio</label><input name="code" maxlength="6" autocapitalize="characters" required>
+<label>O teu PIN</label><input name="pin" type="password" inputmode="numeric" maxlength="6" required>
+<p><button class="big">Continuar</button></p></form><p class="m">O código e o PIN são dados pelo teu gestor.</p>{% endif %}</div>{% endblock %}

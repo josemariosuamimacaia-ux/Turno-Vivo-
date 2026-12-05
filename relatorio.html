@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Relatório - Turno Vivo{% endblock %}
+{% block body %}<h1>Relatório de {{ '%02d/%d'|format(mes.month, mes.year) }}</h1>
+<p><a class="btn sm sec" href="?m={{ ant.strftime('%Y-%m') }}">← Anterior</a> <a class="btn sm sec" href="?m={{ prox.strftime('%Y-%m') }}">Seguinte →</a> <a class="btn sm" href="?m={{ mes.strftime('%Y-%m') }}&csv=1">Descarregar CSV</a></p>
+<div class="card sc"><table><tr><th>Funcionário</th><th>Dias</th><th>Horas</th><th>Atrasos</th></tr>
+{% for l in linhas %}<tr><td>{{ l.name }}{% if l.aberto %} <span class="m">(turno em aberto)</span>{% endif %}</td><td>{{ l.dias }}</td><td><b>{{ l.seg|hm }}</b></td><td>{{ l.atrasos }}</td></tr>{% else %}<tr><td colspan="4">Sem registos neste mês.</td></tr>{% endfor %}</table></div>
+<p class="m">Atraso = entrada mais de {{ tol }} minutos depois do início do turno marcado. As horas já descontam as pausas.</p>{% endblock %}

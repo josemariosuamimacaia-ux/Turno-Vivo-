@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero"><h1>Sabe quem está ao serviço, sem papéis nem grupos confusos</h1>
+<p>Turno Vivo organiza as escalas, regista a entrada e a saída da tua equipa com um PIN e calcula as horas no fim do mês. Funciona no telemóvel e com internet fraca.</p>
+<p><a class="btn" href="{{ url_for('registar') }}">Começar grátis</a> <a class="btn sec" href="{{ url_for('ponto') }}">Sou funcionário</a></p></section>
+<div class="grid">
+<div class="card"><h2>Escala de turnos</h2><p>Marca horários e folgas por semana, num só sítio.</p></div>
+<div class="card"><h2>Ponto com PIN</h2><p>O funcionário entra, faz pausa e sai com o código do negócio e o seu PIN. A hora é a do servidor.</p></div>
+<div class="card"><h2>Painel ao vivo</h2><p>Vê quem está em serviço agora e recebe avisos de atrasos e turnos abertos.</p></div>
+<div class="card"><h2>Relatório do mês</h2><p>Horas e atrasos por funcionário, com exportação CSV para o salário.</p></div></div>
+<h2 style="margin-top:20px">Planos</h2><div class="grid">
+<div class="card"><h2>Grátis</h2><p>Até {{ limite }} funcionários, todas as funções.</p></div>
+<div class="card"><h2>Equipa maior</h2><p>Mais funcionários e vários estabelecimentos.
+{% if whatsapp %}<br><a href="https://wa.me/{{ whatsapp }}">Fala connosco no WhatsApp</a>{% elif contacto %}<br>{{ contacto }}{% endif %}</p></div></div>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}{{ 'Política de privacidade' if tipo=='privacidade' else 'Termos de uso' }} - Turno Vivo{% endblock %}
+{% block body %}<div class="card">{% if tipo=='privacidade' %}<h1>Política de privacidade</h1>
+<p>O Turno Vivo guarda os dados que o gestor e os funcionários introduzem: nome, email do gestor, PIN, escalas e registos de entrada e saída (com data, hora e endereço de rede).</p>
+<p>Usamos estes dados só para o serviço funcionar: mostrar escalas, presenças e relatórios ao gestor do próprio negócio. Não vendemos dados nem os mostramos a outros negócios.</p>
+<p>O gestor é responsável por informar a sua equipa sobre o registo de presenças. Para apagar a tua conta ou os teus dados, contacta-nos{% if contacto %} em {{ contacto }}{% endif %}.</p>
+{% else %}<h1>Termos de uso</h1><p>O Turno Vivo é um serviço para organizar turnos e presenças. O gestor responsabiliza-se pela exatidão dos dados e pelo uso correto dos PINs da equipa.</p>
+<p>Os relatórios de horas são um apoio e devem ser conferidos antes de pagar salários. O serviço é fornecido como está, sem garantia de funcionamento ininterrupto. O plano grátis pode ter limites que indicamos na página inicial.</p>{% endif %}</div>{% endblock %}

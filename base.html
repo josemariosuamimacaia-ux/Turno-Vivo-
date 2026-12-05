@@ -1,0 +1,13 @@
+<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Turno Vivo - turnos e presenças da tua equipa{% endblock %}</title>
+<meta name="description" content="{% block desc %}Escala de turnos, registo de presença por PIN e relatório de horas para lojas, restaurantes, farmácias e armazéns. Funciona no telemóvel.{% endblock %}">
+{% if google_meta %}<meta name="google-site-verification" content="{{ google_meta }}">{% endif %}
+<meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
+<header><div class="in"><a class="logo" href="{{ url_for('landing') }}">Turno Vivo</a><nav>
+{% if eu %}<a href="{{ url_for('painel') }}">Painel</a><a href="{{ url_for('equipa') }}">Equipa</a><a href="{{ url_for('escala') }}">Escala</a><a href="{{ url_for('registos') }}">Registos</a><a href="{{ url_for('relatorio') }}">Relatório</a>
+<form method="post" action="{{ url_for('sair') }}"><input type="hidden" name="_t" value="{{ csrf() }}"><button class="sm sec">Sair</button></form>
+{% else %}<a href="{{ url_for('ponto') }}">Marcar ponto</a><a href="{{ url_for('entrar') }}">Entrar</a><a class="btn sm" href="{{ url_for('registar') }}">Criar conta</a>{% endif %}
+</nav></div></header><main>
+{% for m in get_flashed_messages() %}<div class="msg">{{ m }}</div>{% endfor %}
+{% block body %}{% endblock %}</main>
+<footer><a href="{{ url_for('privacidade') }}">Privacidade</a> · <a href="{{ url_for('termos') }}">Termos</a><br>Turno Vivo</footer></body></html>
