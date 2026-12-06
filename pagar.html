@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Pagamento - Turno Vivo{% endblock %}
+{% block body %}<h1>Pagamento</h1>
+{% if p %}<div class="card"><h2>Pacote {{ PLANOS[p.plano].nome }} - {{ p.meses }} {{ 'mês' if p.meses==1 else 'meses' }}</h2><p style="font-size:26px;font-weight:800;margin:0">{{ p.valor|kz }}</p></div>
+<div class="card"><h2>Como pagar</h2>
+{% if pag_titular %}<p>Titular: <b>{{ pag_titular }}</b></p>{% endif %}{% if pag_banco %}<p>Banco: <b>{{ pag_banco }}</b></p>{% endif %}
+{% if pag_iban %}<p>IBAN: <b>{{ pag_iban }}</b></p>{% endif %}{% if pag_express %}<p>Multicaixa Express: <b>{{ pag_express }}</b></p>{% endif %}
+{% if not (pag_iban or pag_express) %}<p>Fala connosco para receber os dados de pagamento.</p>{% endif %}
+<p>Na descrição escreve o código do teu negócio: <b>{{ eu.code }}</b></p>
+{% if wa %}<p><a class="btn" href="{{ wa }}">Enviar comprovativo por WhatsApp</a></p>{% endif %}
+<p class="m">Quando tocares em \"Já paguei\", os limites do pacote mudam logo.</p></div>
+<div class="card"><h2>Já pagaste?</h2><p class="m">Ao tocar no botão, o pacote é liberado já. Nós confirmamos o pagamento depois; se não estiver pago, o acesso é bloqueado.</p>
+<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="paguei"><label>Referência da transferência (opcional)</label><input name="ref" maxlength="60"><p><button class="big">Já paguei / enviei o comprovativo</button></p></form>
+<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="cancelar"><button class="sm pe">Cancelar pedido</button></form></div>
+{% else %}<div class="card"><p>Não tens nenhum pedido pendente.</p><a class="btn" href="{{ url_for('planos') }}">Escolher pacote</a></div>{% endif %}
+{% if hist %}<div class="card sc"><h2>Pedidos anteriores</h2><table>{% for h in hist %}<tr><td>{{ h.criado[:10] }}</td><td>{{ PLANOS[h.plano].nome }} · {{ h.meses }} m</td><td>{{ h.valor|kz }}</td><td>{{ {'verificar':'A verificar (liberado)','aguarda':'A verificar','ativo':'Confirmado','recusado':'Não pago'}.get(h.estado, h.estado) }}</td></tr>{% endfor %}</table></div>{% endif %}{% endblock %}

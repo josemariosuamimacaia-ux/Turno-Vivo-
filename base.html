@@ -4,10 +4,11 @@
 {% if google_meta %}<meta name="google-site-verification" content="{{ google_meta }}">{% endif %}
 <meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
 <header><div class="in"><a class="logo" href="{{ url_for('landing') }}">Turno Vivo</a><nav>
-{% if eu %}<a href="{{ url_for('painel') }}">Painel</a><a href="{{ url_for('equipa') }}">Equipa</a><a href="{{ url_for('escala') }}">Escala</a><a href="{{ url_for('registos') }}">Registos</a><a href="{{ url_for('relatorio') }}">Relatório</a>
+{% if eu %}<a href="{{ url_for('painel') }}">Painel</a><a href="{{ url_for('equipa') }}">Equipa</a><a href="{{ url_for('escala') }}">Escala</a><a href="{{ url_for('registos') }}">Registos</a><a href="{{ url_for('relatorio') }}">Relatório</a><a href="{{ url_for('planos') }}">Pacotes</a>{% if dono %}<a href="{{ url_for('dono_painel') }}">Dono</a>{% endif %}
 <form method="post" action="{{ url_for('sair') }}"><input type="hidden" name="_t" value="{{ csrf() }}"><button class="sm sec">Sair</button></form>
-{% else %}<a href="{{ url_for('ponto') }}">Marcar ponto</a><a href="{{ url_for('entrar') }}">Entrar</a><a class="btn sm" href="{{ url_for('registar') }}">Criar conta</a>{% endif %}
+{% else %}<a href="{{ url_for('planos') }}">Pacotes</a><a href="{{ url_for('ponto') }}">Marcar ponto</a><a href="{{ url_for('entrar') }}">Entrar</a><a class="btn sm" href="{{ url_for('registar') }}">Criar conta</a>{% endif %}
 </nav></div></header><main>
+{% if eu and pl %}{% if not pl.ativo %}<div class="al">O teu plano expirou. <a href="{{ url_for('planos') }}">Escolhe um pacote</a> para continuar a usar escalas e relatórios.</div>{% elif pl.dias <= 5 %}<div class="al">{{ pl.nome }}: faltam {{ pl.dias }} dias. <a href="{{ url_for('planos') }}">Renovar</a></div>{% endif %}{% endif %}
 {% for m in get_flashed_messages() %}<div class="msg">{{ m }}</div>{% endfor %}
 {% block body %}{% endblock %}</main>
 <footer><a href="{{ url_for('privacidade') }}">Privacidade</a> · <a href="{{ url_for('termos') }}">Termos</a><br>Turno Vivo</footer></body></html>

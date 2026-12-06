@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Painel - Turno Vivo{% endblock %}
 {% block body %}<h1>{{ eu.biz }}</h1>
 <div class="card"><p class="m">Código para os funcionários marcarem ponto em <b>/ponto</b>:</p><h2 style="font-size:28px;letter-spacing:3px">{{ eu.code }}</h2></div>
-{% for a in alertas %}<div class="al">⚠ {{ a }}</div>{% endfor %}
+{% if sem_alertas %}<p class="m">Alertas de atrasos e turnos abertos: a partir do pacote Max.</p>{% endif %}{% for a in alertas %}<div class="al">⚠ {{ a }}</div>{% endfor %}
 <div class="card"><h2>Agora, {{ hoje.strftime('%d/%m/%Y') }}</h2>
 {% if not equipa %}<p>Ainda não tens funcionários. <a href="{{ url_for('equipa') }}">Adicionar equipa</a></p>{% endif %}
 <div class="sc"><table>{% for u in equipa %}<tr><td><b>{{ u.name }}</b></td><td><span class="tag {{ u.est }}">{{ EST[u.est] }}</span>{% if u.est!='fora' and u.desde %} <span class="m">desde {{ u.desde|hora }}</span>{% endif %}</td>

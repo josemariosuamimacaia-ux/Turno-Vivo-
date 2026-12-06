@@ -2,6 +2,6 @@
 {% block body %}<h1>Equipa</h1><div class="card"><h2>Novo funcionário</h2>
 <form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="novo"><div class="row">
 <div><label>Nome</label><input name="name" required></div><div><label>PIN (4 a 6 números)</label><input name="pin" inputmode="numeric" maxlength="6" required></div></div>
-<p><button>Adicionar</button></p></form><p class="m">Limite do plano grátis: {{ limite }} funcionários ativos. Código do negócio: <b>{{ eu.code }}</b></p></div>
+<p><button>Adicionar</button></p></form><p class="m">Pacote {{ pl.nome }}: até {{ pl.cfg.func }} funcionários ativos. <a href="{{ url_for('planos') }}">Ver pacotes</a>. Código do negócio: <b>{{ eu.code }}</b></p></div>
 <div class="card sc"><table><tr><th>Nome</th><th>PIN</th><th></th></tr>{% for u in lista %}<tr><td>{{ u.name }}{% if not u.ativo %} <span class="m">(inativo)</span>{% endif %}</td><td>{{ u.pin }}</td>
 <td><form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="estado"><input type="hidden" name="id" value="{{ u.id }}"><input type="hidden" name="ativo" value="{{ 0 if u.ativo else 1 }}"><button class="sm sec">{{ 'Desativar' if u.ativo else 'Reativar' }}</button></form></td></tr>{% endfor %}</table></div>{% endblock %}

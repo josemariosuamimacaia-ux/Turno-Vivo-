@@ -1,12 +1,23 @@
-# Turno Vivo - como publicar
+# Turno Vivo - publicar
 
-1. GitHub: novo repositório, enviar TODOS estes ficheiros soltos na raiz (sem pastas, sem ZIP).
-2. Render: New > Blueprint > escolher o repositório. Cria a app e a base de dados `turnovivo-db`.
-   (Se criares à mão: Start Command = `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`
-   e variáveis SECRET_KEY, DATABASE_URL, COOKIE_SECURE=1, TZ_HORAS=1.)
-3. Variáveis opcionais: WHATSAPP (ex. 244900000000), CONTACTO (email), LIMITE_GRATIS (padrão 5), TOLERANCIA_MIN (padrão 10).
-4. Abrir /saude: deve mostrar {"app":"ok","db":"ok","motor":"postgres"}. Se motor for "sqlite", falta a DATABASE_URL (os dados perdem-se a cada deploy).
-5. Google: no Search Console escolhe "Prefixo do URL" com o endereço do site (ex. https://turnovivo.onrender.com).
-   Método ficheiro HTML: põe o nome do ficheiro (ex. google1234abcd.html) na variável GOOGLE_FICHEIRO.
-   Método etiqueta HTML: põe só o valor de content="..." na variável GOOGLE_META. Depois clica Verificar.
-   Por fim: Search Console > adicionar o site > verificar (ficheiro HTML na raiz ou meta tag) > enviar /sitemap.xml.
+1. GitHub: enviar TODOS os ficheiros soltos na raiz (sem pastas, sem ZIP).
+2. Armazenamento (Neon, grátis): neon.tech > criar projeto > copiar a "connection string"
+   (começa por postgresql://...). No Render > Environment: variável DATABASE_URL = essa ligação.
+   Para trocar de armazenamento no futuro, basta mudar o valor de DATABASE_URL. As tabelas criam-se sozinhas.
+3. Render: Start Command = gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 ; Root Directory vazio.
+
+## Variáveis
+Obrigatórias: DATABASE_URL, SECRET_KEY, COOKIE_SECURE=1, PYTHON_VERSION=3.12.6
+Dono: DONO_EMAIL = o email da tua conta de gestor (dá acesso a /dono para ativar pagamentos)
+Pagamento: o cliente toca "Já paguei" e o pacote é liberado na hora; em /dono confirmas ("Confirmar pago") ou bloqueias ("Não pago, bloquear").
+Dados que o cliente vê: PAG_TITULAR: PAG_TITULAR, PAG_BANCO, PAG_IBAN, PAG_EXPRESS (usa só as que tiveres), WHATSAPP (ex. 244900000000)
+Opcionais: TZ_HORAS=1, CONTACTO (email), GOOGLE_FICHEIRO ou GOOGLE_META
+
+## Pacotes (limites automáticos, definidos no app.py em PLANOS)
+Mínimo 5 000 Kz: até 30 func., relatórios 3 meses, sem CSV, sem alertas
+Max 10 000 Kz: até 60 func., 12 meses, CSV, alertas
+Pro 20 000 Kz: até 160 func., histórico completo, CSV, alertas
+Empresarial (mais de 160): em /dono > Pacote Empresarial indicas o código do negócio, o nº de funcionários e a duração.
+Teste grátis 14 dias (limites do Mínimo). 3 meses = 10% de desconto. Cada pacote = 1 estabelecimento.
+
+Sem plano grátis permanente. Contas que nunca pagaram e expiraram há mais de 90 dias são apagadas sozinhas (1 vez por dia), para poupar armazenamento.

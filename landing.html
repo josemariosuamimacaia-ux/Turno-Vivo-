@@ -7,8 +7,6 @@
 <div class="card"><h2>Ponto com PIN</h2><p>O funcionário entra, faz pausa e sai com o código do negócio e o seu PIN. A hora é a do servidor.</p></div>
 <div class="card"><h2>Painel ao vivo</h2><p>Vê quem está em serviço agora e recebe avisos de atrasos e turnos abertos.</p></div>
 <div class="card"><h2>Relatório do mês</h2><p>Horas e atrasos por funcionário, com exportação CSV para o salário.</p></div></div>
-<h2 style="margin-top:20px">Planos</h2><div class="grid">
-<div class="card"><h2>Grátis</h2><p>Até {{ limite }} funcionários, todas as funções.</p></div>
-<div class="card"><h2>Equipa maior</h2><p>Mais funcionários e vários estabelecimentos.
-{% if whatsapp %}<br><a href="https://wa.me/{{ whatsapp }}">Fala connosco no WhatsApp</a>{% elif contacto %}<br>{{ contacto }}{% endif %}</p></div></div>
+<h2 style="margin-top:20px">Pacotes</h2><div class="grid">{% for k,p in PLANOS.items() %}<div class="card"><h2>{{ p.nome }}</h2><p style="font-size:22px;font-weight:800;margin:0">{{ p.preco|kz }}<span class="m">/mês</span></p><p>Até {{ p.func }} funcionários</p></div>{% endfor %}<div class="card"><h2>Empresarial</h2><p style="font-size:20px;font-weight:800;margin:0">Sob medida</p><p>Mais de 160 funcionários, como fábricas e grandes empresas.{% if whatsapp %}<br><a class="btn sm" href="https://wa.me/{{ whatsapp }}">Falar no WhatsApp</a>{% elif contacto %}<br>{{ contacto }}{% endif %}</p></div></div>
+<p><b>{{ TESTE_DIAS }} dias de teste grátis</b>, sem pagar nada. <a href="{{ url_for('planos') }}">Ver o que inclui cada pacote</a></p>
 {% endblock %}

@@ -3,6 +3,7 @@ Todos os ficheiros ficam na raiz do repositório (sem pastas)."""
 import os, csv, io, secrets, time, logging
 from datetime import datetime, timedelta, timezone, date
 from functools import wraps
+from urllib.parse import quote
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask import (Flask, render_template, request, redirect, url_for, session,
@@ -17,17 +18,19 @@ app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                   PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 TZ = timezone(timedelta(hours=float(os.environ.get("TZ_HORAS", "1"))))  # Angola = +1
 TOL = int(os.environ.get("TOLERANCIA_MIN", "10"))
-FREE_LIMIT = int(os.environ.get("LIMITE_GRATIS", "5"))
-URL = os.environ.get("DATABASE_URL", "")
+URL = os.environ.get("DATABASE_URL") or os.environ.get("NEON_DATABASE_URL") or ""  # armazenamento externo (Neon)
 PG = URL.startswith("postgres")
-CTX = dict(whatsapp=os.environ.get("WHATSAPP", ""), contacto=os.environ.get("CONTACTO", ""), google_meta=os.environ.get("GOOGLE_META", ""), limite=FREE_LIMIT)
+DONO = os.environ.get("DONO_EMAIL", "").strip().lower()
+CTX = dict(whatsapp=os.environ.get("WHATSAPP", ""), contacto=os.environ.get("CONTACTO", ""), google_meta=os.environ.get("GOOGLE_META", ""),
+           pag_titular=os.environ.get("PAG_TITULAR", ""), pag_banco=os.environ.get("PAG_BANCO", ""),
+           pag_iban=os.environ.get("PAG_IBAN", ""), pag_express=os.environ.get("PAG_EXPRESS", ""))
 
 # ---------- base de dados ----------
 def q(sql, args=()):
     if PG:
         import psycopg
         from psycopg.rows import dict_row
-        c = psycopg.connect(URL, row_factory=dict_row)
+        c = psycopg.connect(URL, row_factory=dict_row, connect_timeout=10)
         sql = sql.replace("?", "%s")
     else:
         import sqlite3
@@ -44,10 +47,11 @@ def q(sql, args=()):
 
 PK = "SERIAL PRIMARY KEY" if PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
 SCHEMA = [
- f"CREATE TABLE IF NOT EXISTS businesses (id {PK}, name TEXT NOT NULL, code TEXT UNIQUE NOT NULL, created_at TEXT)",
+ f"CREATE TABLE IF NOT EXISTS businesses (id {PK}, name TEXT NOT NULL, code TEXT UNIQUE NOT NULL, created_at TEXT, plano TEXT, plano_ate TEXT, limite_func INTEGER)",
  f"CREATE TABLE IF NOT EXISTS users (id {PK}, business_id INTEGER NOT NULL, name TEXT NOT NULL, email TEXT, pw TEXT, pin TEXT, papel TEXT NOT NULL, ativo INTEGER NOT NULL DEFAULT 1)",
  f"CREATE TABLE IF NOT EXISTS shifts (id {PK}, business_id INTEGER NOT NULL, user_id INTEGER NOT NULL, dia TEXT NOT NULL, inicio TEXT NOT NULL, fim TEXT NOT NULL, nota TEXT)",
  f"CREATE TABLE IF NOT EXISTS punches (id {PK}, business_id INTEGER NOT NULL, user_id INTEGER NOT NULL, tipo TEXT NOT NULL, quando TEXT NOT NULL, origem TEXT, ip TEXT)",
+ f"CREATE TABLE IF NOT EXISTS pagamentos (id {PK}, business_id INTEGER NOT NULL, plano TEXT NOT NULL, meses INTEGER NOT NULL, valor INTEGER NOT NULL, estado TEXT NOT NULL, criado TEXT, ref TEXT, prev_plano TEXT, prev_ate TEXT)",
  "CREATE INDEX IF NOT EXISTS ix_punch_user ON punches (user_id, quando)",
  "CREATE INDEX IF NOT EXISTS ix_shift_dia ON shifts (business_id, dia)",
 ]
@@ -57,6 +61,12 @@ def ensure_db():
     if not _ready:
         for s in SCHEMA:
             q(s)
+        for col in ("plano TEXT", "plano_ate TEXT", "limite_func INTEGER"):  # bases criadas antes dos pacotes
+            try: q("ALTER TABLE businesses ADD COLUMN " + col)
+            except Exception: pass
+        for col in ("prev_plano TEXT", "prev_ate TEXT"):
+            try: q("ALTER TABLE pagamentos ADD COLUMN " + col)
+            except Exception: pass
         _ready = True
 
 # ---------- tempo (guardado em UTC, mostrado na hora local) ----------
@@ -114,6 +124,41 @@ def calc(ps):
         dias[desde.date()] = dias.get(desde.date(), 0) + max(0, (tolocal(iso(now())) - desde).total_seconds())
     return dias, aberto, entradas
 
+# ---------- pacotes (os limites vêm daqui; nada para configurar à mão) ----------
+TESTE_DIAS = 14
+APAGAR_APOS_DIAS = 90  # contas que nunca pagaram e expiraram há mais de 90 dias são apagadas (poupa armazenamento)
+PLANOS = {
+    "minimo": dict(nome="Mínimo", preco=5000, func=30, hist=3, csv=False, alertas=False),
+    "max": dict(nome="Max", preco=10000, func=60, hist=12, csv=True, alertas=True),
+    "pro": dict(nome="Pro", preco=20000, func=160, hist=0, csv=True, alertas=True),  # hist 0 = histórico completo
+}
+EMPRESA = dict(nome="Empresarial", preco=0, func=1000, hist=0, csv=True, alertas=True)  # limite definido pelo dono em /dono
+def valor(k, meses):
+    p = PLANOS[k]["preco"] * meses
+    return int(round(p * 0.9 / 100.0) * 100) if meses >= 3 else p
+def plano(b):
+    r = q("SELECT plano, plano_ate, limite_func FROM businesses WHERE id=?", (b,))[0]
+    emp = r["plano"] == "empresa"
+    teste = r["plano"] not in PLANOS and not emp
+    cfg = EMPRESA if emp else PLANOS["minimo"] if teste else PLANOS[r["plano"]]
+    if emp: cfg = dict(cfg, func=int(r["limite_func"] or 1000))
+    ate = parse(r["plano_ate"]) if r["plano_ate"] else now()
+    return dict(cfg=cfg, nome="Teste grátis" if teste else cfg["nome"], ate=ate, ativo=ate > now(),
+                dias=max(0, (ate - now()).days), vencido_dias=max(0, (now() - ate).days))
+_limpeza = [None]
+def limpar():
+    """Uma vez por dia apaga os dados de negócios que nunca pagaram e expiraram há mais de 90 dias."""
+    if _limpeza[0] == today(): return
+    _limpeza[0] = today()
+    corte = iso(now() - timedelta(days=APAGAR_APOS_DIAS))
+    for r in q("SELECT id FROM businesses WHERE plano_ate IS NOT NULL AND plano_ate < ? AND id NOT IN (SELECT business_id FROM pagamentos WHERE estado IN ('ativo','verificar'))", (corte,)):
+        for t in ("punches", "shifts", "pagamentos", "users"):
+            q(f"DELETE FROM {t} WHERE business_id=?", (r["id"],))
+        q("DELETE FROM businesses WHERE id=?", (r["id"],))
+def is_dono(): return bool(DONO and g.get("me") and (g.me.get("email") or "").lower() == DONO)
+app.jinja_env.filters["kz"] = lambda v: f"{int(v):,}".replace(",", " ") + " Kz"
+app.jinja_env.globals.update(PLANOS=PLANOS, valor=valor, TESTE_DIAS=TESTE_DIAS)
+
 # ---------- sessão, CSRF, limite de tentativas ----------
 FALHAS = {}
 def bloqueado(ip): return len([t for t in FALHAS.get(ip, []) if t > time.time() - 600]) >= 8
@@ -121,19 +166,22 @@ def falha(ip): FALHAS.setdefault(ip, []).append(time.time())
 
 @app.before_request
 def guard():
-    try: ensure_db()
+    try:
+        ensure_db()
+        limpar()
     except Exception:
         logging.exception("Base de dados indisponível")
     if "t" not in session: session["t"] = secrets.token_hex(16)
     if request.method == "POST" and not secrets.compare_digest(request.form.get("_t", ""), session["t"]):
         abort(400)
-    g.me = None
+    g.me = None; g.plano = None
     if session.get("uid") and request.endpoint != "static":
-        r = q("SELECT u.id, u.name, u.business_id, b.name AS biz, b.code FROM users u JOIN businesses b ON b.id=u.business_id WHERE u.id=? AND u.papel='gestor' AND u.ativo=1", (session["uid"],))
+        r = q("SELECT u.id, u.name, u.email, u.business_id, b.name AS biz, b.code FROM users u JOIN businesses b ON b.id=u.business_id WHERE u.id=? AND u.papel='gestor' AND u.ativo=1", (session["uid"],))
         g.me = r[0] if r else None
+        g.plano = plano(g.me["business_id"]) if g.me else None
 
 @app.context_processor
-def inject(): return {"eu": g.get("me")}
+def inject(): return {"eu": g.get("me"), "pl": g.get("plano"), "dono": is_dono()}
 
 def need(f):
     @wraps(f)
@@ -172,12 +220,12 @@ def termos(): return render_template("legal.html", tipo="termos")
 
 @app.route("/robots.txt")
 def robots():
-    return Response("User-agent: *\nAllow: /\nDisallow: /painel\nDisallow: /equipa\nDisallow: /escala\nDisallow: /registos\nDisallow: /relatorio\n"
+    return Response("User-agent: *\nAllow: /\nDisallow: /painel\nDisallow: /equipa\nDisallow: /escala\nDisallow: /registos\nDisallow: /relatorio\nDisallow: /pagar\nDisallow: /dono\n"
                     f"Sitemap: {request.url_root}sitemap.xml\n", mimetype="text/plain")
 
 @app.route("/sitemap.xml")
 def sitemap():
-    u = "".join(f"<url><loc>{request.url_root.rstrip('/')}{p}</loc></url>" for p in ["/", "/registar", "/entrar", "/ponto", "/privacidade", "/termos"])
+    u = "".join(f"<url><loc>{request.url_root.rstrip('/')}{p}</loc></url>" for p in ["/", "/planos", "/registar", "/entrar", "/ponto", "/privacidade", "/termos"])
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{u}</urlset>', mimetype="application/xml")
 
 @app.route("/registar", methods=["GET", "POST"])
@@ -193,7 +241,7 @@ def registar():
             while True:
                 code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
                 if not q("SELECT 1 FROM businesses WHERE code=?", (code,)): break
-            bid = q("INSERT INTO businesses (name, code, created_at) VALUES (?,?,?) RETURNING id", (biz, code, iso(now())))[0]["id"]
+            bid = q("INSERT INTO businesses (name, code, created_at, plano, plano_ate) VALUES (?,?,?,?,?) RETURNING id", (biz, code, iso(now()), "teste", iso(now() + timedelta(days=TESTE_DIAS))))[0]["id"]
             uid = q("INSERT INTO users (business_id, name, email, pw, papel) VALUES (?,?,?,?, 'gestor') RETURNING id", (bid, nome, email, generate_password_hash(pw)))[0]["id"]
             session.clear(); session["uid"] = uid; session.permanent = True
             return redirect(url_for("equipa"))
@@ -227,6 +275,7 @@ def ponto():
         u = [] if bloqueado(ip) else q("SELECT u.id, u.name, u.business_id FROM users u JOIN businesses b ON b.id=u.business_id WHERE b.code=? AND u.pin=? AND u.papel='funcionario' AND u.ativo=1", (code, pin))
         if bloqueado(ip): flash("Demasiadas tentativas. Espera 10 minutos.")
         elif not u: falha(ip); flash("Código ou PIN incorreto.")
+        elif plano(u[0]["business_id"])["vencido_dias"] > 7: flash("O plano deste negócio expirou. Fala com o teu gestor.")
         else:
             u = u[0]; acao = request.form.get("acao"); est, _ = estado(u["id"]); msg = None
             if acao in ACOES[est]:
@@ -261,7 +310,8 @@ def painel():
         if est != "fora" and desde and now() - parse(desde) > timedelta(hours=12):
             alertas.append(f"{u['name']} tem o turno aberto há mais de 12 horas.")
         equipa.append(dict(u, est=est, desde=desde, turnos=turnos))
-    return render_template("painel.html", equipa=equipa, alertas=alertas, hoje=hoje)
+    ok = g.plano["ativo"] and g.plano["cfg"]["alertas"]
+    return render_template("painel.html", equipa=equipa, alertas=alertas if ok else [], sem_alertas=not ok, hoje=hoje)
 
 @app.route("/equipa", methods=["GET", "POST"])
 @need
@@ -273,12 +323,15 @@ def equipa():
             nome, pin = request.form.get("name", "").strip(), request.form.get("pin", "").strip()
             ativos = q("SELECT COUNT(*) AS n FROM users WHERE business_id=? AND papel='funcionario' AND ativo=1", (b,))[0]["n"]
             if not nome or not (pin.isdigit() and 4 <= len(pin) <= 6): flash("Indica o nome e um PIN de 4 a 6 números.")
-            elif ativos >= FREE_LIMIT: flash(f"O plano grátis permite {FREE_LIMIT} funcionários ativos.")
+            elif not g.plano["ativo"]: flash("O teu plano expirou. Escolhe um pacote em Pacotes para continuar.")
+            elif ativos >= g.plano["cfg"]["func"]: flash(f"O pacote {g.plano['nome']} permite {g.plano['cfg']['func']} funcionários. Muda de pacote para adicionar mais.")
             elif q("SELECT 1 FROM users WHERE business_id=? AND pin=? AND ativo=1", (b, pin)): flash("Esse PIN já está a ser usado. Escolhe outro.")
             else: q("INSERT INTO users (business_id, name, pin, papel) VALUES (?,?,?, 'funcionario')", (b, nome, pin))
         elif a == "estado":
             novo = 1 if request.form.get("ativo") == "1" else 0
-            q("UPDATE users SET ativo=? WHERE id=? AND business_id=? AND papel='funcionario'", (novo, request.form.get("id"), b))
+            n = q("SELECT COUNT(*) AS n FROM users WHERE business_id=? AND papel='funcionario' AND ativo=1", (b,))[0]["n"]
+            if novo and (not g.plano["ativo"] or n >= g.plano["cfg"]["func"]): flash("Limite do teu pacote atingido. Muda de pacote para reativar.")
+            else: q("UPDATE users SET ativo=? WHERE id=? AND business_id=? AND papel='funcionario'", (novo, request.form.get("id"), b))
         return redirect(url_for("equipa"))
     lista = q("SELECT id, name, pin, ativo FROM users WHERE business_id=? AND papel='funcionario' ORDER BY ativo DESC, name", (b,))
     return render_template("equipa.html", lista=lista)
@@ -289,7 +342,9 @@ def escala():
     b = g.me["business_id"]
     if request.method == "POST":
         f, a = request.form, request.form.get("acao")
-        if a == "novo":
+        if a == "novo" and not g.plano["ativo"]:
+            flash("O teu plano expirou. Escolhe um pacote em Pacotes para marcar turnos.")
+        elif a == "novo":
             d, i, e = vdate(f.get("dia")), vhm(f.get("inicio")), vhm(f.get("fim"))
             ok = q("SELECT 1 FROM users WHERE id=? AND business_id=? AND papel='funcionario'", (f.get("user_id"), b))
             if d and i and e and ok:
@@ -313,7 +368,9 @@ def registos():
     b = g.me["business_id"]
     if request.method == "POST":
         f, a = request.form, request.form.get("acao")
-        if a == "novo":
+        if a == "novo" and not g.plano["ativo"]:
+            flash("O teu plano expirou. Escolhe um pacote em Pacotes para adicionar registos.")
+        elif a == "novo":
             d, h = vdate(f.get("dia")), vhm(f.get("hora"))
             ok = q("SELECT 1 FROM users WHERE id=? AND business_id=? AND papel='funcionario'", (f.get("user_id"), b))
             if d and h and ok and f.get("tipo") in NOMES:
@@ -336,6 +393,13 @@ def relatorio():
     try: y, m = map(int, (request.args.get("m") or today().strftime("%Y-%m")).split("-")); primeiro = date(y, m, 1)
     except ValueError: primeiro = today().replace(day=1)
     prox = (primeiro.replace(day=28) + timedelta(days=4)).replace(day=1)
+    pl = g.plano; atras = (today().year - primeiro.year) * 12 + today().month - primeiro.month
+    if not pl["ativo"]:
+        flash("O teu plano expirou. Escolhe um pacote para ver os relatórios."); return redirect(url_for("planos"))
+    if pl["cfg"]["hist"] and atras >= pl["cfg"]["hist"]:
+        flash(f"O pacote {pl['nome']} mostra os últimos {pl['cfg']['hist']} meses."); return redirect(url_for("relatorio"))
+    if request.args.get("csv") and not pl["cfg"]["csv"]:
+        flash("Exportar CSV está disponível a partir do pacote Max."); return redirect(url_for("planos"))
     a, z = iso(toutc(datetime.combine(primeiro, datetime.min.time()))), iso(toutc(datetime.combine(prox, datetime.min.time())))
     turnos = {}
     for s in q("SELECT user_id, dia, inicio FROM shifts WHERE business_id=? AND dia>=? AND dia<? ORDER BY inicio", (b, primeiro.isoformat(), prox.isoformat())):
@@ -356,6 +420,81 @@ def relatorio():
         for l in linhas: w.writerow([l["name"], l["dias"], f_hm(l["seg"]), l["atrasos"]])
         return Response("\ufeff" + out.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename=turnovivo-{primeiro:%Y-%m}.csv"})
     return render_template("relatorio.html", linhas=linhas, mes=primeiro, ant=(primeiro - timedelta(days=1)).replace(day=1), prox=prox, tol=TOL)
+
+@app.route("/planos")
+def planos(): return render_template("planos.html")
+
+def estender(b, k, meses):
+    """Dá ao negócio o pacote k por meses*30 dias a partir do fim atual (ou de agora). Devolve (plano_antes, validade_antes)."""
+    r = q("SELECT plano, plano_ate FROM businesses WHERE id=?", (b,))[0]
+    base = max(now(), parse(r["plano_ate"])) if r["plano_ate"] else now()
+    q("UPDATE businesses SET plano=?, plano_ate=? WHERE id=?", (k, iso(base + timedelta(days=30 * meses)), b))
+    return r["plano"], r["plano_ate"]
+
+@app.route("/pagar", methods=["GET", "POST"])
+@need
+def pagar():
+    b = g.me["business_id"]
+    if request.method == "POST":
+        a, f = request.form, request.form
+        a = f.get("acao")
+        if a == "novo" and f.get("plano") in PLANOS and f.get("meses") in ("1", "3"):
+            q("DELETE FROM pagamentos WHERE business_id=? AND estado='pendente'", (b,))
+            k, m = f.get("plano"), int(f.get("meses"))
+            q("INSERT INTO pagamentos (business_id, plano, meses, valor, estado, criado) VALUES (?,?,?,?, 'pendente', ?)", (b, k, m, valor(k, m), iso(now())))
+        elif a == "paguei":
+            p = q("SELECT id, plano, meses FROM pagamentos WHERE business_id=? AND estado='pendente' ORDER BY id DESC LIMIT 1", (b,))
+            if p:
+                p = p[0]; ref = f.get("ref", "").strip()[:60]
+                if q("SELECT 1 FROM pagamentos WHERE business_id=? AND estado='recusado'", (b,)):
+                    q("UPDATE pagamentos SET estado='aguarda', ref=? WHERE id=?", (ref, p["id"]))
+                    flash("Recebemos o teu aviso. Como houve um pagamento não confirmado antes, o pacote só será ativado depois de verificarmos.")
+                else:
+                    antes = estender(b, p["plano"], p["meses"])
+                    q("UPDATE pagamentos SET estado='verificar', ref=?, prev_plano=?, prev_ate=? WHERE id=?", (ref, antes[0], antes[1], p["id"]))
+                    flash("O pagamento ainda não foi verificado, mas já liberámos o teu pacote. Se não for confirmado, o acesso será bloqueado.")
+        elif a == "cancelar":
+            q("DELETE FROM pagamentos WHERE business_id=? AND estado='pendente'", (b,))
+        return redirect(url_for("pagar"))
+    p = q("SELECT plano, meses, valor, ref FROM pagamentos WHERE business_id=? AND estado='pendente' ORDER BY id DESC LIMIT 1", (b,))
+    p = p[0] if p else None
+    wa = None
+    if p and CTX["whatsapp"]:
+        txt = f"Olá! Paguei o pacote {PLANOS[p['plano']]['nome']} ({p['meses']} mês) do Turno Vivo. Código do negócio: {g.me['code']}. Valor: {p['valor']} Kz."
+        wa = f"https://wa.me/{CTX['whatsapp']}?text={quote(txt)}"
+    hist = q("SELECT plano, meses, valor, estado, criado FROM pagamentos WHERE business_id=? AND estado<>'pendente' ORDER BY id DESC LIMIT 10", (b,))
+    return render_template("pagar.html", p=p, wa=wa, hist=hist)
+
+@app.route("/dono", methods=["GET", "POST"])
+@need
+def dono_painel():
+    if not is_dono(): abort(404)
+    if request.method == "POST" and request.form.get("acao") == "empresa":
+        n = request.form.get("n", "").strip()
+        meses = request.form.get("meses", "")
+        bz = q("SELECT id, plano_ate FROM businesses WHERE code=?", (request.form.get("code", "").strip().upper(),))
+        if bz and n.isdigit() and int(n) > 0 and meses in ("1", "3", "6", "12"):
+            base = max(now(), parse(bz[0]["plano_ate"])) if bz[0]["plano_ate"] else now()
+            q("UPDATE businesses SET plano='empresa', limite_func=?, plano_ate=? WHERE id=?", (int(n), iso(base + timedelta(days=30 * int(meses))), bz[0]["id"]))
+            flash(f"Pacote Empresarial ativado: até {int(n)} funcionários.")
+        else: flash("Confere o código do negócio, o número de funcionários e a duração.")
+        return redirect(url_for("dono_painel"))
+    if request.method == "POST":
+        p = q("SELECT id, business_id, plano, meses, estado, prev_plano, prev_ate FROM pagamentos WHERE id=? AND estado IN ('pendente','aguarda','verificar')", (request.form.get("id"),))
+        acao = request.form.get("acao")
+        if p:
+            p = p[0]
+            if acao == "confirmar":
+                if p["estado"] != "verificar": estender(p["business_id"], p["plano"], p["meses"])
+                q("UPDATE pagamentos SET estado='ativo' WHERE id=?", (p["id"],)); flash("Pagamento confirmado.")
+            elif acao == "recusar":
+                if p["estado"] == "verificar":  # tira o que foi liberado e volta ao estado anterior
+                    q("UPDATE businesses SET plano=?, plano_ate=? WHERE id=?", (p["prev_plano"], p["prev_ate"], p["business_id"]))
+                q("UPDATE pagamentos SET estado='recusado' WHERE id=?", (p["id"],)); flash("Marcado como não pago. O acesso foi bloqueado.")
+        return redirect(url_for("dono_painel"))
+    pend = q("SELECT p.id, p.plano, p.meses, p.valor, p.ref, p.estado, b.name, b.code FROM pagamentos p JOIN businesses b ON b.id=p.business_id WHERE p.estado IN ('pendente','aguarda','verificar') ORDER BY CASE p.estado WHEN 'verificar' THEN 0 WHEN 'aguarda' THEN 1 ELSE 2 END, p.id")
+    negs = q("SELECT b.name, b.code, b.plano, b.plano_ate, (SELECT COUNT(*) FROM users u WHERE u.business_id=b.id AND u.papel='funcionario' AND u.ativo=1) AS func FROM businesses b ORDER BY b.id DESC LIMIT 100")
+    return render_template("dono.html", pend=pend, negs=negs, agora=iso(now()))
 
 @app.errorhandler(404)
 def e404(e): return render_template("erro.html", titulo="Página não encontrada", msg="O endereço não existe."), 404
