@@ -151,7 +151,7 @@ def limpar():
     if _limpeza[0] == today(): return
     _limpeza[0] = today()
     corte = iso(now() - timedelta(days=APAGAR_APOS_DIAS))
-    for r in q("SELECT id FROM businesses WHERE plano_ate IS NOT NULL AND plano_ate < ? AND id NOT IN (SELECT business_id FROM pagamentos WHERE estado IN ('ativo','verificar'))", (corte,)):
+    for r in q("SELECT id FROM businesses WHERE plano_ate IS NOT NULL AND plano_ate < ? AND id NOT IN (SELECT business_id FROM pagamentos WHERE estado IN ('ativo','verificar')) AND id NOT IN (SELECT business_id FROM users WHERE LOWER(email)=?)", (corte, DONO)):
         for t in ("punches", "shifts", "pagamentos", "users"):
             q(f"DELETE FROM {t} WHERE business_id=?", (r["id"],))
         q("DELETE FROM businesses WHERE id=?", (r["id"],))
