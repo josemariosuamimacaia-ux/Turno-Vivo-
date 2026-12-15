@@ -1,8 +1,9 @@
 {% extends "base.html" %}{% block title %}Painel - Turno Vivo{% endblock %}
 {% block body %}<h1>{{ eu.biz }}</h1>
-<div class="card"><p class="m">Código para os funcionários marcarem ponto em <b>/ponto</b>:</p><h2 style="font-size:28px;letter-spacing:3px">{{ eu.code }}</h2></div>
+<div class="codigo"><div><span class="m">Código do negócio. Os funcionários marcam ponto em</span><br><b>{{ url_for('ponto', _external=True) }}</b></div><strong>{{ eu.code }}</strong></div>
 {% if sem_alertas %}<p class="m">Alertas de atrasos e turnos abertos: a partir do pacote Max.</p>{% endif %}{% for a in alertas %}<div class="al">⚠ {{ a }}</div>{% endfor %}
-<div class="card"><h2>Agora, {{ hoje.strftime('%d/%m/%Y') }}</h2>
-{% if not equipa %}<p>Ainda não tens funcionários. <a href="{{ url_for('equipa') }}">Adicionar equipa</a></p>{% endif %}
-<div class="sc"><table>{% for u in equipa %}<tr><td><b>{{ u.name }}</b></td><td><span class="tag {{ u.est }}">{{ EST[u.est] }}</span>{% if u.est!='fora' and u.desde %} <span class="m">desde {{ u.desde|hora }}</span>{% endif %}</td>
-<td class="m">{% for s in u.turnos %}{{ s.inicio }}–{{ s.fim }} {% else %}sem turno hoje{% endfor %}</td></tr>{% endfor %}</table></div></div>{% endblock %}
+<h2>Agora · {{ hoje.strftime('%d/%m/%Y') }}</h2>
+{% if not equipa %}<div class="card vazio"><p>Ainda não tens funcionários.</p><a class="btn" href="{{ url_for('equipa') }}">Adicionar equipa</a></div>{% else %}
+<div class="resumo"><span>{{ equipa|selectattr('est','equalto','servico')|list|length }} em serviço</span><span>{{ equipa|selectattr('est','equalto','pausa')|list|length }} em pausa</span><span>{{ equipa|selectattr('est','equalto','fora')|list|length }} fora</span></div>
+<div class="board">{% for u in equipa %}<div class="pessoa p-{{ u.est }}"><b>{{ u.name }}</b><span class="tag {{ u.est }}">{{ EST[u.est] }}</span>{% if u.est!='fora' and u.desde %} <span class="m">desde <span class="hm">{{ u.desde|hora }}</span></span>{% endif %}
+<span class="hm">{% for s in u.turnos %}{{ s.inicio }}–{{ s.fim }} {% else %}sem turno hoje{% endfor %}</span></div>{% endfor %}</div>{% endif %}{% endblock %}

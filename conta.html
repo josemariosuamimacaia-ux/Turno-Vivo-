@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% set noindex = true %}{% block title %}Conta - Turno Vivo{% endblock %}
+{% block body %}<h1>Conta</h1>
+<div class="card"><h2>{{ eu.biz }}</h2><p class="m" style="margin:0">Gestor: <b>{{ eu.name }}</b> · {{ eu.email }}<br>Código do negócio: <b class="hm">{{ eu.code }}</b> · Pacote: <b>{{ pl.nome }}</b></p></div>
+<div class="card" style="max-width:480px"><h2>Mudar palavra-passe</h2>
+<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}">
+<label for="a">Palavra-passe atual</label><input id="a" name="atual" type="password" required autocomplete="current-password">
+<label for="n">Nova palavra-passe (8 ou mais caracteres)</label><input id="n" name="nova" type="password" minlength="8" required autocomplete="new-password">
+<label for="n2">Repete a nova palavra-passe</label><input id="n2" name="nova2" type="password" minlength="8" required autocomplete="new-password">
+<p><button>Guardar</button></p></form></div>{% endblock %}

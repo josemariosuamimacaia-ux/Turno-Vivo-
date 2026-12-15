@@ -7,7 +7,7 @@ from urllib.parse import quote
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask import (Flask, render_template, request, redirect, url_for, session,
-                   flash, abort, Response, send_from_directory, g)
+                   flash, abort, Response, send_from_directory, g, has_request_context)
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, template_folder=BASE, static_folder=None)
@@ -26,24 +26,50 @@ CTX = dict(whatsapp=os.environ.get("WHATSAPP", ""), contacto=os.environ.get("CON
            pag_iban=os.environ.get("PAG_IBAN", ""), pag_express=os.environ.get("PAG_EXPRESS", ""))
 
 # ---------- base de dados ----------
-def q(sql, args=()):
+def _ligar():
     if PG:
         import psycopg
         from psycopg.rows import dict_row
-        c = psycopg.connect(URL, row_factory=dict_row, connect_timeout=10)
-        sql = sql.replace("?", "%s")
-    else:
-        import sqlite3
-        c = sqlite3.connect(os.environ.get("SQLITE_PATH", os.path.join(BASE, "turnovivo.db")))
-        c.row_factory = sqlite3.Row
+        return psycopg.connect(URL, row_factory=dict_row, connect_timeout=6)
+    import sqlite3
+    c = sqlite3.connect(os.environ.get("SQLITE_PATH", os.path.join(BASE, "turnovivo.db")))
+    c.row_factory = sqlite3.Row
+    return c
+
+def _conn():
+    """Dentro de um pedido a ligação é aberta uma só vez e reutilizada (muito mais rápido com o Neon)."""
+    if has_request_context():
+        if g.get("_dbfalhou"): raise RuntimeError("Base de dados indisponível")
+        c = g.get("_db")
+        if c is None:
+            try: c = g._db = _ligar()
+            except Exception:
+                g._dbfalhou = True; raise
+        return c, False
+    return _ligar(), True
+
+def q(sql, args=()):
+    c, propria = _conn()
+    if PG: sql = sql.replace("?", "%s")
     try:
         cur = c.cursor()
         cur.execute(sql, args)
         rows = [dict(r) for r in cur.fetchall()] if cur.description else []
         c.commit()
         return rows
+    except Exception:
+        try: c.rollback()
+        except Exception: pass
+        raise
     finally:
-        c.close()
+        if propria: c.close()
+
+@app.teardown_appcontext
+def _fechar_db(_exc):
+    c = g.pop("_db", None)
+    if c is not None:
+        try: c.close()
+        except Exception: pass
 
 PK = "SERIAL PRIMARY KEY" if PG else "INTEGER PRIMARY KEY AUTOINCREMENT"
 SCHEMA = [
@@ -61,11 +87,12 @@ def ensure_db():
     if not _ready:
         for s in SCHEMA:
             q(s)
+        ine = "IF NOT EXISTS " if PG else ""
         for col in ("plano TEXT", "plano_ate TEXT", "limite_func INTEGER"):  # bases criadas antes dos pacotes
-            try: q("ALTER TABLE businesses ADD COLUMN " + col)
+            try: q("ALTER TABLE businesses ADD COLUMN " + ine + col)
             except Exception: pass
         for col in ("prev_plano TEXT", "prev_ate TEXT"):
-            try: q("ALTER TABLE pagamentos ADD COLUMN " + col)
+            try: q("ALTER TABLE pagamentos ADD COLUMN " + ine + col)
             except Exception: pass
         _ready = True
 
@@ -126,6 +153,7 @@ def calc(ps):
 
 # ---------- pacotes (os limites vêm daqui; nada para configurar à mão) ----------
 TESTE_DIAS = 14
+MAX_POR_VERIFICAR = 1  # quantos pagamentos liberados e ainda por confirmar um negócio pode ter ao mesmo tempo
 APAGAR_APOS_DIAS = 90  # contas que nunca pagaram e expiraram há mais de 90 dias são apagadas (poupa armazenamento)
 PLANOS = {
     "minimo": dict(nome="Mínimo", preco=5000, func=30, hist=3, csv=False, alertas=False),
@@ -162,10 +190,18 @@ app.jinja_env.globals.update(PLANOS=PLANOS, valor=valor, TESTE_DIAS=TESTE_DIAS)
 # ---------- sessão, CSRF, limite de tentativas ----------
 FALHAS = {}
 def bloqueado(ip): return len([t for t in FALHAS.get(ip, []) if t > time.time() - 600]) >= 8
-def falha(ip): FALHAS.setdefault(ip, []).append(time.time())
+def falha(ip):
+    agora = time.time()
+    FALHAS[ip] = [t for t in FALHAS.get(ip, []) if t > agora - 600] + [agora]
+    if len(FALHAS) > 2000:
+        for k in [k for k, v in FALHAS.items() if not v or v[-1] < agora - 600]: FALHAS.pop(k, None)
+
+RAPIDAS = {"robots", "sitemap", "ping", "favicon", "favicon_ico", "google_ficheiro", "static"}  # nunca dependem da base de dados
 
 @app.before_request
 def guard():
+    g.me = None; g.plano = None
+    if request.endpoint in RAPIDAS: return
     try:
         ensure_db()
         limpar()
@@ -174,11 +210,23 @@ def guard():
     if "t" not in session: session["t"] = secrets.token_hex(16)
     if request.method == "POST" and not secrets.compare_digest(request.form.get("_t", ""), session["t"]):
         abort(400)
-    g.me = None; g.plano = None
-    if session.get("uid") and request.endpoint != "static":
-        r = q("SELECT u.id, u.name, u.email, u.business_id, b.name AS biz, b.code FROM users u JOIN businesses b ON b.id=u.business_id WHERE u.id=? AND u.papel='gestor' AND u.ativo=1", (session["uid"],))
-        g.me = r[0] if r else None
-        g.plano = plano(g.me["business_id"]) if g.me else None
+    if session.get("uid"):
+        try:
+            r = q("SELECT u.id, u.name, u.email, u.business_id, b.name AS biz, b.code FROM users u JOIN businesses b ON b.id=u.business_id WHERE u.id=? AND u.papel='gestor' AND u.ativo=1", (session["uid"],))
+            g.me = r[0] if r else None
+            g.plano = plano(g.me["business_id"]) if g.me else None
+        except Exception:
+            logging.exception("Não foi possível ler a sessão")
+
+@app.after_request
+def cabecalhos(r):
+    r.headers.setdefault("X-Content-Type-Options", "nosniff")
+    r.headers.setdefault("X-Frame-Options", "DENY")
+    r.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    r.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if g.get("me") or request.endpoint == "ponto":  # páginas com dados da equipa não ficam guardadas no telemóvel
+        r.headers["Cache-Control"] = "private, no-store"
+    return r
 
 @app.context_processor
 def inject(): return {"eu": g.get("me"), "pl": g.get("plano"), "dono": is_dono()}
@@ -198,6 +246,18 @@ def static_files(filename):
 # ---------- páginas públicas ----------
 @app.route("/")
 def landing(): return render_template("landing.html")
+
+@app.route("/ping")
+def ping(): return Response("ok", mimetype="text/plain")  # sem base de dados: serve para o serviço de "acordar" (UptimeRobot)
+
+FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0b1220"/>'
+           '<circle cx="32" cy="32" r="18" fill="none" stroke="#2b3a55" stroke-width="7"/>'
+           '<path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="#ffc233" stroke-width="7" stroke-linecap="round"/>'
+           '<circle cx="32" cy="32" r="5" fill="#34d399"/></svg>')
+@app.route("/favicon.svg")
+def favicon(): return Response(FAVICON, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+@app.route("/favicon.ico")
+def favicon_ico(): return redirect(url_for("favicon"), code=301)
 
 @app.route("/saude")
 def saude():
@@ -220,12 +280,12 @@ def termos(): return render_template("legal.html", tipo="termos")
 
 @app.route("/robots.txt")
 def robots():
-    return Response("User-agent: *\nAllow: /\nDisallow: /painel\nDisallow: /equipa\nDisallow: /escala\nDisallow: /registos\nDisallow: /relatorio\nDisallow: /pagar\nDisallow: /dono\n"
+    return Response("User-agent: *\nAllow: /\nDisallow: /painel\nDisallow: /equipa\nDisallow: /escala\nDisallow: /registos\nDisallow: /relatorio\nDisallow: /pagar\nDisallow: /dono\nDisallow: /conta\n"
                     f"Sitemap: {request.url_root}sitemap.xml\n", mimetype="text/plain")
 
 @app.route("/sitemap.xml")
 def sitemap():
-    u = "".join(f"<url><loc>{request.url_root.rstrip('/')}{p}</loc></url>" for p in ["/", "/planos", "/registar", "/entrar", "/ponto", "/privacidade", "/termos"])
+    u = "".join(f"<url><loc>{request.url_root.rstrip('/')}{p}</loc></url>" for p in ["/", "/planos", "/registar", "/privacidade", "/termos"])
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{u}</urlset>', mimetype="application/xml")
 
 @app.route("/registar", methods=["GET", "POST"])
@@ -330,8 +390,18 @@ def equipa():
         elif a == "estado":
             novo = 1 if request.form.get("ativo") == "1" else 0
             n = q("SELECT COUNT(*) AS n FROM users WHERE business_id=? AND papel='funcionario' AND ativo=1", (b,))[0]["n"]
+            uid = request.form.get("id")
+            alvo = q("SELECT pin FROM users WHERE id=? AND business_id=? AND papel='funcionario'", (uid, b))
             if novo and (not g.plano["ativo"] or n >= g.plano["cfg"]["func"]): flash("Limite do teu pacote atingido. Muda de pacote para reativar.")
-            else: q("UPDATE users SET ativo=? WHERE id=? AND business_id=? AND papel='funcionario'", (novo, request.form.get("id"), b))
+            elif novo and alvo and q("SELECT 1 FROM users WHERE business_id=? AND pin=? AND ativo=1 AND id<>?", (b, alvo[0]["pin"], uid)):
+                flash("Outro funcionário ativo já usa esse PIN. Muda o PIN deste funcionário antes de o reativar.")
+            else: q("UPDATE users SET ativo=? WHERE id=? AND business_id=? AND papel='funcionario'", (novo, uid, b))
+        elif a == "pin":
+            pin, uid = request.form.get("pin", "").strip(), request.form.get("id")
+            if not (pin.isdigit() and 4 <= len(pin) <= 6): flash("O PIN tem de ter 4 a 6 números.")
+            elif q("SELECT 1 FROM users WHERE business_id=? AND pin=? AND ativo=1 AND id<>?", (b, pin, uid)): flash("Esse PIN já está a ser usado. Escolhe outro.")
+            else:
+                q("UPDATE users SET pin=? WHERE id=? AND business_id=? AND papel='funcionario'", (pin, uid, b)); flash("PIN atualizado.")
         return redirect(url_for("equipa"))
     lista = q("SELECT id, name, pin, ativo FROM users WHERE business_id=? AND papel='funcionario' ORDER BY ativo DESC, name", (b,))
     return render_template("equipa.html", lista=lista)
@@ -347,9 +417,9 @@ def escala():
         elif a == "novo":
             d, i, e = vdate(f.get("dia")), vhm(f.get("inicio")), vhm(f.get("fim"))
             ok = q("SELECT 1 FROM users WHERE id=? AND business_id=? AND papel='funcionario'", (f.get("user_id"), b))
-            if d and i and e and ok:
-                q("INSERT INTO shifts (business_id, user_id, dia, inicio, fim, nota) VALUES (?,?,?,?,?,?)", (b, f.get("user_id"), d.isoformat(), i, e, f.get("nota", "")[:80]))
-            else: flash("Escolhe o funcionário, o dia e as horas.")
+            if d and i and e and i != e and ok:
+                q("INSERT INTO shifts (business_id, user_id, dia, inicio, fim, nota) VALUES (?,?,?,?,?,?)", (b, f.get("user_id"), d.isoformat(), i, e, f.get("nota", "").strip()[:80]))
+            else: flash("Escolhe o funcionário, o dia e as horas (início e fim têm de ser diferentes).")
         elif a == "apagar":
             q("DELETE FROM shifts WHERE id=? AND business_id=?", (f.get("id"), b))
         return redirect(url_for("escala", s=f.get("s", "")))
@@ -424,6 +494,20 @@ def relatorio():
 @app.route("/planos")
 def planos(): return render_template("planos.html")
 
+@app.route("/conta", methods=["GET", "POST"])
+@need
+def conta():
+    if request.method == "POST":
+        f = request.form
+        r = q("SELECT pw FROM users WHERE id=?", (g.me["id"],))[0]
+        if not check_password_hash(r["pw"], f.get("atual", "")): flash("A palavra-passe atual está incorreta.")
+        elif len(f.get("nova", "")) < 8: flash("A nova palavra-passe precisa de 8 ou mais caracteres.")
+        elif f.get("nova") != f.get("nova2"): flash("As duas palavras-passe novas não são iguais.")
+        else:
+            q("UPDATE users SET pw=? WHERE id=?", (generate_password_hash(f.get("nova")), g.me["id"])); flash("Palavra-passe alterada.")
+        return redirect(url_for("conta"))
+    return render_template("conta.html")
+
 def estender(b, k, meses):
     """Dá ao negócio o pacote k por meses*30 dias a partir do fim atual (ou de agora). Devolve (plano_antes, validade_antes)."""
     r = q("SELECT plano, plano_ate FROM businesses WHERE id=?", (b,))[0]
@@ -449,6 +533,9 @@ def pagar():
                 if q("SELECT 1 FROM pagamentos WHERE business_id=? AND estado='recusado'", (b,)):
                     q("UPDATE pagamentos SET estado='aguarda', ref=? WHERE id=?", (ref, p["id"]))
                     flash("Recebemos o teu aviso. Como houve um pagamento não confirmado antes, o pacote só será ativado depois de verificarmos.")
+                elif q("SELECT COUNT(*) AS n FROM pagamentos WHERE business_id=? AND estado='verificar'", (b,))[0]["n"] >= MAX_POR_VERIFICAR:
+                    q("UPDATE pagamentos SET estado='aguarda', ref=? WHERE id=?", (ref, p["id"]))
+                    flash("Recebemos o teu aviso. Ainda estamos a verificar o pagamento anterior; este pacote será ativado assim que o confirmarmos.")
                 else:
                     antes = estender(b, p["plano"], p["meses"])
                     q("UPDATE pagamentos SET estado='verificar', ref=?, prev_plano=?, prev_ate=? WHERE id=?", (ref, antes[0], antes[1], p["id"]))
@@ -469,6 +556,16 @@ def pagar():
 @need
 def dono_painel():
     if not is_dono(): abort(404)
+    if request.method == "POST" and request.form.get("acao") == "repor":
+        # o gestor esqueceu a palavra-passe: gera uma temporária para lhe enviares (por WhatsApp, por exemplo)
+        email = request.form.get("email", "").strip().lower()
+        u = q("SELECT id FROM users WHERE email=? AND papel='gestor'", (email,))
+        if u:
+            tmp = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+            q("UPDATE users SET pw=? WHERE id=?", (generate_password_hash(tmp), u[0]["id"]))
+            flash(f"Palavra-passe temporária de {email}: {tmp}  (envia-a ao cliente; ele deve mudá-la em Conta)")
+        else: flash("Não existe nenhum gestor com esse email.")
+        return redirect(url_for("dono_painel"))
     if request.method == "POST" and request.form.get("acao") == "empresa":
         n = request.form.get("n", "").strip()
         meses = request.form.get("meses", "")
@@ -504,4 +601,4 @@ def e400(e): return render_template("erro.html", titulo="Pedido inválido", msg=
 def e500(e): return render_template("erro.html", titulo="Erro no servidor", msg="Tenta de novo daqui a pouco."), 500
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get("FLASK_DEBUG", "0") == "1")

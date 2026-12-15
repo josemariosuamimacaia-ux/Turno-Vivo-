@@ -1,1 +1,2 @@
-{% extends "base.html" %}{% block body %}<div class="card"><h1>{{ titulo }}</h1><p>{{ msg }}</p><a class="btn" href="{{ url_for('landing') }}">Voltar ao início</a></div>{% endblock %}
+{% extends "base.html" %}{% set noindex = true %}{% block title %}{{ titulo }} - Turno Vivo{% endblock %}
+{% block body %}<div class="card vazio" style="max-width:520px;margin:20px auto"><h1>{{ titulo }}</h1><p>{{ msg }}</p><a class="btn" href="{{ url_for('landing') }}">Voltar ao início</a></div>{% endblock %}

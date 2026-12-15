@@ -1,14 +1,24 @@
-<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="pt-AO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{% block title %}Turno Vivo - turnos e presenças da tua equipa{% endblock %}</title>
 <meta name="description" content="{% block desc %}Escala de turnos, registo de presença por PIN e relatório de horas para lojas, restaurantes, farmácias e armazéns. Funciona no telemóvel.{% endblock %}">
+<meta name="robots" content="{% if eu or noindex %}noindex,nofollow{% else %}index,follow,max-image-preview:large{% endif %}">
+<link rel="canonical" href="{{ request.url_root.rstrip('/') ~ request.path }}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Turno Vivo"><meta property="og:locale" content="pt_AO">
+<meta property="og:title" content="{{ self.title() }}"><meta property="og:description" content="{{ self.desc() }}"><meta property="og:url" content="{{ request.url_root.rstrip('/') ~ request.path }}">
 {% if google_meta %}<meta name="google-site-verification" content="{{ google_meta }}">{% endif %}
-<meta name="theme-color" content="#0f766e"><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head><body>
-<header><div class="in"><a class="logo" href="{{ url_for('landing') }}">Turno Vivo</a><nav>
-{% if eu %}<a href="{{ url_for('painel') }}">Painel</a><a href="{{ url_for('equipa') }}">Equipa</a><a href="{{ url_for('escala') }}">Escala</a><a href="{{ url_for('registos') }}">Registos</a><a href="{{ url_for('relatorio') }}">Relatório</a><a href="{{ url_for('planos') }}">Pacotes</a>{% if dono %}<a href="{{ url_for('dono_painel') }}">Dono</a>{% endif %}
-<form method="post" action="{{ url_for('sair') }}"><input type="hidden" name="_t" value="{{ csrf() }}"><button class="sm sec">Sair</button></form>
-{% else %}<a href="{{ url_for('planos') }}">Pacotes</a><a href="{{ url_for('ponto') }}">Marcar ponto</a><a href="{{ url_for('entrar') }}">Entrar</a><a class="btn sm" href="{{ url_for('registar') }}">Criar conta</a>{% endif %}
-</nav></div></header><main>
-{% if eu and pl %}{% if not pl.ativo %}<div class="al">O teu plano expirou. <a href="{{ url_for('planos') }}">Escolhe um pacote</a> para continuar a usar escalas e relatórios.</div>{% elif pl.dias <= 5 %}<div class="al">{{ pl.nome }}: faltam {{ pl.dias }} dias. <a href="{{ url_for('planos') }}">Renovar</a></div>{% endif %}{% endif %}
+<meta name="theme-color" content="#0b1220"><link rel="icon" href="{{ url_for('favicon') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">{% block head %}{% endblock %}</head><body>
+{% set ep = request.endpoint %}
+<header class="top"><div class="wrap">
+<a class="logo" href="{{ url_for('landing') }}" aria-label="Turno Vivo, página inicial"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#1b2847"/><circle cx="32" cy="32" r="18" fill="none" stroke="#2f4373" stroke-width="7"/><path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="#ffc233" stroke-width="7" stroke-linecap="round"/><circle cx="32" cy="32" r="5" fill="#34d399"/></svg><span>Turno <b>Vivo</b></span></a>
+<nav class="nav" aria-label="Menu principal">
+{% if eu %}<a class="{{ 'on' if ep=='painel' }}" href="{{ url_for('painel') }}">Painel</a><a class="{{ 'on' if ep=='equipa' }}" href="{{ url_for('equipa') }}">Equipa</a><a class="{{ 'on' if ep=='escala' }}" href="{{ url_for('escala') }}">Escala</a><a class="{{ 'on' if ep=='registos' }}" href="{{ url_for('registos') }}">Registos</a><a class="{{ 'on' if ep=='relatorio' }}" href="{{ url_for('relatorio') }}">Relatório</a><a class="{{ 'on' if ep in ('planos','pagar') }}" href="{{ url_for('planos') }}">Pacotes</a><a class="{{ 'on' if ep=='conta' }}" href="{{ url_for('conta') }}">Conta</a>{% if dono %}<a class="{{ 'on' if ep=='dono_painel' }}" href="{{ url_for('dono_painel') }}">Dono</a>{% endif %}
+<form method="post" action="{{ url_for('sair') }}"><input type="hidden" name="_t" value="{{ csrf() }}"><button class="sair">Sair</button></form>
+{% else %}<a class="{{ 'on' if ep=='planos' }}" href="{{ url_for('planos') }}">Pacotes</a><a class="{{ 'on' if ep=='ponto' }}" href="{{ url_for('ponto') }}">Marcar ponto</a><a class="{{ 'on' if ep=='entrar' }}" href="{{ url_for('entrar') }}">Entrar</a><a class="cta" href="{{ url_for('registar') }}">Criar conta</a>{% endif %}
+</nav></div></header>
+{% block hero %}{% endblock %}
+<main class="wrap">
+{% if eu and pl %}{% if not pl.ativo %}<div class="al">O teu plano expirou. <a href="{{ url_for('planos') }}">Escolhe um pacote</a> para continuar a usar escalas e relatórios.</div>{% elif pl.dias <= 5 %}<div class="al suave">{{ pl.nome }}: faltam {{ pl.dias }} dias. <a href="{{ url_for('planos') }}">Renovar</a></div>{% endif %}{% endif %}
 {% for m in get_flashed_messages() %}<div class="msg">{{ m }}</div>{% endfor %}
 {% block body %}{% endblock %}</main>
-<footer><a href="{{ url_for('privacidade') }}">Privacidade</a> · <a href="{{ url_for('termos') }}">Termos</a><br>Turno Vivo</footer></body></html>
+<footer class="rodape"><div class="wrap"><span><b style="color:#fff">Turno Vivo</b> · turnos e presenças da tua equipa</span><span><a href="{{ url_for('planos') }}">Pacotes</a> · <a href="{{ url_for('privacidade') }}">Privacidade</a> · <a href="{{ url_for('termos') }}">Termos</a></span></div></footer></body></html>

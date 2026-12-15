@@ -1,7 +1,10 @@
-{% extends "base.html" %}{% block title %}{{ 'Criar conta' if modo=='registar' else 'Entrar' }} - Turno Vivo{% endblock %}
-{% block body %}<div class="card" style="max-width:420px;margin:0 auto"><h1>{{ 'Criar conta de gestor' if modo=='registar' else 'Entrar' }}</h1>
+{% extends "base.html" %}{% set noindex = true %}{% block title %}{{ 'Criar conta' if modo=='registar' else 'Entrar' }} - Turno Vivo{% endblock %}
+{% block body %}<div class="auth"><div class="card">
+<span class="eyebrow" style="color:var(--pa)">{{ 'Teste grátis de ' ~ TESTE_DIAS ~ ' dias' if modo=='registar' else 'Área do gestor' }}</span>
+<h1>{{ 'Cria a tua conta de gestor' if modo=='registar' else 'Entrar' }}</h1>
 <form method="post"><input type="hidden" name="_t" value="{{ csrf() }}">
-{% if modo=='registar' %}<label>Nome do negócio</label><input name="biz" required><label>O teu nome</label><input name="name" required>{% endif %}
-<label>Email</label><input name="email" type="email" required><label>Palavra-passe</label><input name="pw" type="password" minlength="8" required>
-<p><button>{{ 'Criar conta' if modo=='registar' else 'Entrar' }}</button></p></form>
-<p class="m">{% if modo=='registar' %}Já tens conta? <a href="{{ url_for('entrar') }}">Entrar</a>{% else %}Sem conta? <a href="{{ url_for('registar') }}">Criar conta</a>{% endif %}</p></div>{% endblock %}
+{% if modo=='registar' %}<label for="biz">Nome do negócio</label><input id="biz" name="biz" required maxlength="80" autocomplete="organization"><label for="nm">O teu nome</label><input id="nm" name="name" required maxlength="80" autocomplete="name">{% endif %}
+<label for="em">Email</label><input id="em" name="email" type="email" required autocomplete="email"><label for="pw">Palavra-passe</label><input id="pw" name="pw" type="password" minlength="8" required autocomplete="{{ 'new-password' if modo=='registar' else 'current-password' }}">
+{% if modo=='registar' %}<p class="m" style="margin:6px 0 0">8 ou mais caracteres. Sem cartão e sem pagar nada para começar.</p>{% endif %}
+<p><button class="big">{{ 'Criar conta' if modo=='registar' else 'Entrar' }}</button></p></form>
+<p class="m">{% if modo=='registar' %}Já tens conta? <a href="{{ url_for('entrar') }}"><b>Entrar</b></a>{% else %}Sem conta? <a href="{{ url_for('registar') }}"><b>Criar conta</b></a>. Esqueceste a palavra-passe? Fala com o suporte{% if whatsapp %} no <a href="https://wa.me/{{ whatsapp }}"><b>WhatsApp</b></a>{% elif contacto %} ({{ contacto }}){% endif %}.{% endif %}</p></div></div>{% endblock %}

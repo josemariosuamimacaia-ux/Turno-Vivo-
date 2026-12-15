@@ -1,12 +1,34 @@
-{% extends "base.html" %}{% block body %}
-<section class="hero"><h1>Sabe quem está ao serviço, sem papéis nem grupos confusos</h1>
-<p>Turno Vivo organiza as escalas, regista a entrada e a saída da tua equipa com um PIN e calcula as horas no fim do mês. Funciona no telemóvel e com internet fraca.</p>
-<p><a class="btn" href="{{ url_for('registar') }}">Começar grátis</a> <a class="btn sec" href="{{ url_for('ponto') }}">Sou funcionário</a></p></section>
+{% extends "base.html" %}
+{% block head %}<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Turno Vivo","applicationCategory":"BusinessApplication","operatingSystem":"Web","inLanguage":"pt","description":"Escala de turnos, registo de presença por PIN e relatório de horas para lojas, restaurantes, farmácias e armazéns.","offers":{"@type":"AggregateOffer","priceCurrency":"AOA","lowPrice":"{{ PLANOS.values()|map(attribute='preco')|min }}","highPrice":"{{ PLANOS.values()|map(attribute='preco')|max }}","offerCount":"{{ PLANOS|length }}"}}</script>{% endblock %}
+{% block hero %}
+<section class="hero"><div class="wrap">
+<div><span class="eyebrow">Turnos · Ponto · Horas</span>
+<h1>Quem está <em>em serviço</em> agora? Vê num olhar.</h1>
+<p class="lead">O Turno Vivo organiza a escala da tua equipa, regista a entrada e a saída com um PIN e calcula as horas no fim do mês. Sem papéis, sem grupos confusos, e funciona no telemóvel com internet fraca.</p>
+<div class="acts"><a class="btn" href="{{ url_for('registar') }}">Começar {{ TESTE_DIAS }} dias grátis</a><a class="btn sec" href="{{ url_for('ponto') }}">Sou funcionário</a></div></div>
+<div class="mock" role="img" aria-label="Exemplo do painel ao vivo: quatro funcionários com o estado de cada um e a escala da semana">
+<div class="mock-h"><span>Painel ao vivo · exemplo</span><span class="live"><i></i>agora</span></div>
+<div class="mrow"><b>Ana</b><span class="tag servico">Em serviço</span><em>desde 08:02</em></div>
+<div class="mrow"><b>Paulo</b><span class="tag pausa">Em pausa</span><em>desde 12:40</em></div>
+<div class="mrow"><b>Mara</b><span class="tag atraso">14 min de atraso</span><em>turno 09:00</em></div>
+<div class="mrow"><b>Joel</b><span class="tag fora">Fora</span><em>folga</em></div>
+<div class="mweek"><span>Ana</span><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i class="a"></i><i></i><i></i>
+<span>Paulo</span><i class="v"></i><i></i><i class="v"></i><i class="v"></i><i class="v"></i><i class="v"></i><i></i>
+<span>Mara</span><i></i><i class="a"></i><i class="a"></i><i class="x"></i><i class="a"></i><i class="a"></i><i class="a"></i></div>
+</div></div></section>{% endblock %}
+{% block body %}
+<section class="bloco" style="padding-top:34px"><h2>Tudo o que a tua equipa precisa, num só sítio</h2><p class="sub">Quatro ferramentas simples, pensadas para lojas, restaurantes, farmácias e armazéns.</p>
 <div class="grid">
-<div class="card"><h2>Escala de turnos</h2><p>Marca horários e folgas por semana, num só sítio.</p></div>
-<div class="card"><h2>Ponto com PIN</h2><p>O funcionário entra, faz pausa e sai com o código do negócio e o seu PIN. A hora é a do servidor.</p></div>
-<div class="card"><h2>Painel ao vivo</h2><p>Vê quem está em serviço agora e recebe avisos de atrasos e turnos abertos.</p></div>
-<div class="card"><h2>Relatório do mês</h2><p>Horas e atrasos por funcionário, com exportação CSV para o salário.</p></div></div>
-<h2 style="margin-top:20px">Pacotes</h2><div class="grid">{% for k,p in PLANOS.items() %}<div class="card"><h2>{{ p.nome }}</h2><p style="font-size:22px;font-weight:800;margin:0">{{ p.preco|kz }}<span class="m">/mês</span></p><p>Até {{ p.func }} funcionários</p></div>{% endfor %}<div class="card"><h2>Empresarial</h2><p style="font-size:20px;font-weight:800;margin:0">Sob medida</p><p>Mais de 160 funcionários, como fábricas e grandes empresas.{% if whatsapp %}<br><a class="btn sm" href="https://wa.me/{{ whatsapp }}">Falar no WhatsApp</a>{% elif contacto %}<br>{{ contacto }}{% endif %}</p></div></div>
-<p><b>{{ TESTE_DIAS }} dias de teste grátis</b>, sem pagar nada. <a href="{{ url_for('planos') }}">Ver o que inclui cada pacote</a></p>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><h3>Escala de turnos</h3><p class="m" style="font-size:15px">Marca horários e folgas por semana. Cada pessoa vê o seu turno quando marca o ponto.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10 17h4"/><circle cx="12" cy="9" r="2"/></svg></div><h3>Ponto com PIN</h3><p class="m" style="font-size:15px">Entrada, pausa e saída com o código do negócio e o PIN. A hora registada é a do servidor.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div><h3>Painel ao vivo</h3><p class="m" style="font-size:15px">Vê quem está em serviço, em pausa ou fora, com avisos de atrasos e turnos abertos.</p></div>
+<div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M5 21V10M12 21V4M19 21v-7"/></svg></div><h3>Relatório do mês</h3><p class="m" style="font-size:15px">Horas e atrasos por funcionário, com exportação CSV para o cálculo do salário.</p></div>
+</div></section>
+<section class="bloco"><h2>Como funciona</h2><p class="sub">Em poucos minutos a tua equipa já pode marcar presença.</p>
+<ol class="passos"><li><b>Cria a conta</b>Dás o nome do negócio e recebes um código.</li><li><b>Junta a equipa</b>Cada funcionário recebe um PIN de 4 a 6 números.</li><li><b>Marca a escala</b>Define os turnos da semana.</li><li><b>Ponto e relatório</b>A equipa marca com o PIN e tu vês as horas no fim do mês.</li></ol></section>
+<section class="bloco"><h2>Pacotes</h2><p class="sub">Preços em Kz, por mês e por estabelecimento. Começas com {{ TESTE_DIAS }} dias de teste grátis.</p>
+<div class="grid">{% for k,p in PLANOS.items() %}<div class="card{{ ' dest' if k=='max' }}">{% if k=='max' %}<span class="selo">Mais escolhido</span>{% endif %}<h3>{{ p.nome }}</h3><div class="preco">{{ p.preco|kz }}<span> /mês</span></div><p class="m" style="margin:0">Até {{ p.func }} funcionários</p></div>{% endfor %}
+<div class="card"><h3>Empresarial</h3><div class="preco" style="font-size:24px">Sob medida</div><p class="m" style="margin:0 0 8px">Mais de 160 funcionários, como fábricas e grandes empresas.</p>{% if whatsapp %}<a class="btn sm" href="https://wa.me/{{ whatsapp }}">Falar no WhatsApp</a>{% elif contacto %}<span class="m">{{ contacto }}</span>{% endif %}</div></div>
+<p style="margin-top:14px"><a href="{{ url_for('planos') }}"><b>Ver o que inclui cada pacote →</b></a></p></section>
+<div class="faixa"><div><h2>Põe a tua equipa em ordem esta semana</h2><p>{{ TESTE_DIAS }} dias grátis, sem cartão.</p></div><a class="btn" href="{{ url_for('registar') }}">Criar conta de gestor</a></div>
 {% endblock %}

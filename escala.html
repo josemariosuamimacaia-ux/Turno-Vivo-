@@ -1,9 +1,12 @@
 {% extends "base.html" %}{% block title %}Escala - Turno Vivo{% endblock %}
-{% block body %}<h1>Escala</h1><p><a class="btn sm sec" href="?s={{ ant }}">← Anterior</a> <b>{{ dias[0].strftime('%d/%m') }} a {{ dias[6].strftime('%d/%m') }}</b> <a class="btn sm sec" href="?s={{ seg_next }}">Seguinte →</a></p>
-<div class="card sc"><table><tr><th>Equipa</th>{% for d in dias %}<th>{{ ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][loop.index0] }} {{ d.strftime('%d') }}</th>{% endfor %}</tr>
-{% for u in func %}<tr><td><b>{{ u.name }}</b></td>{% for d in dias %}<td>{% for s in grade.get((u.id, d.isoformat()), []) %}<div>{{ s.inicio }}–{{ s.fim }}
-<form method="post" style="display:inline"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="apagar"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="s" value="{{ seg }}"><button class="sm pe" title="Apagar">×</button></form></div>{% endfor %}</td>{% endfor %}</tr>{% endfor %}</table></div>
+{% block body %}<h1>Escala</h1>
+<div class="semana"><a class="btn sm sec" href="?s={{ ant }}">← Anterior</a><b>{{ dias[0].strftime('%d/%m') }} a {{ dias[6].strftime('%d/%m') }}</b><a class="btn sm sec" href="?s={{ seg_next }}">Seguinte →</a></div>
+<div class="card sc" style="padding:0"><table class="tl"><tr><th>Equipa</th>{% for d in dias %}<th class="{{ 'hoje' if d==hoje }}">{{ ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][loop.index0] }} {{ d.strftime('%d') }}</th>{% endfor %}</tr>
+{% for u in func %}<tr><td><b>{{ u.name }}</b></td>{% for d in dias %}<td class="{{ 'hoje' if d==hoje }}">{% for s in grade.get((u.id, d.isoformat()), []) %}<div class="turno"><span>{{ s.inicio }}–{{ s.fim }}{% if s.nota %}<small>{{ s.nota }}</small>{% endif %}</span>
+<form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="apagar"><input type="hidden" name="id" value="{{ s.id }}"><input type="hidden" name="s" value="{{ seg }}"><button title="Apagar turno" aria-label="Apagar turno">×</button></form></div>{% endfor %}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="8" class="vazio">Adiciona funcionários na página Equipa para marcares turnos.</td></tr>{% endfor %}</table></div>
 <div class="card"><h2>Novo turno</h2><form method="post"><input type="hidden" name="_t" value="{{ csrf() }}"><input type="hidden" name="acao" value="novo"><input type="hidden" name="s" value="{{ seg }}">
-<div class="row"><div><label>Funcionário</label><select name="user_id" required>{% for u in func %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
-<div><label>Dia</label><input type="date" name="dia" value="{{ hoje }}" required></div><div><label>Início</label><input type="time" name="inicio" value="08:00" required></div><div><label>Fim</label><input type="time" name="fim" value="16:00" required></div></div>
+<div class="row"><div><label for="uf">Funcionário</label><select id="uf" name="user_id" required>{% for u in func %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+<div><label for="ud">Dia</label><input id="ud" type="date" name="dia" value="{{ hoje }}" required></div><div><label for="ui">Início</label><input id="ui" type="time" name="inicio" value="08:00" required></div><div><label for="ue">Fim</label><input id="ue" type="time" name="fim" value="16:00" required></div></div>
+<label for="un">Nota (opcional)</label><input id="un" name="nota" maxlength="80" placeholder="Ex.: caixa, cozinha, abertura">
 <p><button>Guardar turno</button></p></form></div>{% endblock %}
